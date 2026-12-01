@@ -1,0 +1,12 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>나라장터 사업 발굴</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head><body>
+<header><div class="wrap"><div class="eyebrow">G2B / BUSINESS INTELLIGENCE</div><h1>나라장터 사업 발굴</h1><p>교육 · AI · 디지털 전환 관련 용역 입찰공고</p></div></header>
+<main class="wrap"><div class="top"><div><span class="eyebrow">COLLECTION STATUS</span><p id="note" role="status">데이터를 불러오는 중입니다.</p></div><button id="refresh" class="primary">새로고침</button></div><section class="metrics" id="metrics" aria-label="사업 통계"></section>
+<section class="panel"><div class="top"><div><h2>사업 검색</h2><p class="muted">제목 기반 관련성 평가이며, 입찰 참가자격은 반드시 공고 원문에서 확인하세요.</p></div><button id="reset">필터 초기화</button></div><div class="filters">
+<label class="wide">검색어<input id="q" type="search" placeholder="사업명 · 기관명 · 공고번호 · 키워드"></label>
+<label>관련성<select id="score"><option value="0">전체</option><option value="40">40점 이상</option><option value="60">60점 이상</option><option value="80">80점 이상</option></select></label>
+<label>공고 상태<select id="status"><option value="">전체</option><option value="open">마감 전</option><option value="closed">마감</option><option value="cancelled">취소</option><option value="unknown">마감일 미확인</option></select></label>
+<label>금액 하한 (만원)<input id="min" type="number" min="0" step="1" placeholder="제한 없음"></label><label>금액 상한 (만원)<input id="max" type="number" min="0" step="1" placeholder="제한 없음"></label>
+<label>공고일 시작<input id="from" type="date"></label><label>공고일 종료<input id="to" type="date"></label><label>마감일 시작<input id="deadlineFrom" type="date"></label><label>마감일 종료<input id="deadlineTo" type="date"></label>
+<label>정렬<select id="sort"><option value="score">관련성 높은 순</option><option value="date">공고일 최신순</option><option value="deadline">마감 임박 순</option><option value="money">금액 높은 순</option></select></label>
+</div><div class="checks"><label><input id="recent" type="checkbox"> 최근 7일 신규 발견</label><label><input id="history" type="checkbox"> 이전 공고 차수도 표시</label></div><p id="count" class="muted" aria-live="polite"></p><div class="scroll"><table><thead><tr><th>사업명 / 기관</th><th>관련성</th><th>사업금액</th><th>공고일 / 마감일</th><th>상태</th></tr></thead><tbody id="body"></tbody></table></div><div class="pagination"><button id="prev">이전</button><span id="page">1 / 1</span><button id="next">다음</button></div></section>
+<footer>자료: 조달청 나라장터 입찰공고정보서비스 · 용역 조회 · 매일 06:00 KST 수집 예정 · 로그인 없는 공개 조회용</footer></main></body></html>
