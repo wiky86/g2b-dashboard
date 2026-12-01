@@ -1,0 +1,10 @@
+output/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.venv/
+*.pem
+*.key
+*.tmp
+.DS_Store
