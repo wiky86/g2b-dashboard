@@ -1,0 +1,82 @@
+name: G2B collect and publish
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'collect = 수집 및 저장 / probe = 연결 확인 / deploy = 저장된 데이터 배포'
+        type: choice
+        options: [collect, probe, deploy]
+        default: collect
+      days:
+        description: '조회 일수 (1~30일, 기본 3일)'
+        type: string
+        default: '3'
+  schedule:
+    - cron: '0 21 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: g2b-production
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v6
+        if: inputs.mode != 'deploy'
+        with:
+          python-version: '3.12'
+      - name: Install and test
+        if: inputs.mode != 'deploy'
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -v
+      - name: Collect notices
+        if: inputs.mode != 'deploy'
+        env:
+          G2B_SERVICE_KEY: ${{ secrets.G2B_SERVICE_KEY }}
+          MODE: ${{ inputs.mode || 'collect' }}
+          DAYS: ${{ inputs.days || '3' }}
+        run: |
+          if [ "$MODE" = probe ]; then
+            python collect.py --probe --days "$DAYS"
+          else
+            python collect.py --days "$DAYS"
+            python sync_json.py
+          fi
+      - name: Save public JSON only
+        if: inputs.mode != 'probe' && inputs.mode != 'deploy'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- docs/data/businesses.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update public tender data'
+            git push
+          fi
+      - name: Prepare Pages artifact
+        if: inputs.mode != 'probe' && (vars.PAGES_ENABLED == 'true' || inputs.mode == 'deploy')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+  deploy:
+    needs: collect
+    if: inputs.mode != 'probe' && (vars.PAGES_ENABLED == 'true' || inputs.mode == 'deploy')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
