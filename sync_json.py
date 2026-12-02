@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qsl
 
-from scoring import normalize
+from scoring import normalize, evaluate, SCORE_VERSION
 
 STAGES = ('입찰공고',)
 FIELDS = ('ID', '단계', '번호', '차수', '사업명', '기관', '등록일', '마감일',
           '금액', '링크', '키워드', '분류', '점수', '공고상태', '첨부',
-          '변경일', '계약방식', '업종제한', '기술평가비중')
+          '변경일', '계약방식', '업종제한', '기술평가비중',
+          '사업유형', '전문분야', '교육대상', '평가근거', '평가기준', '평가데이터')
+DERIVED = frozenset(('키워드', '분류', '점수', '사업유형', '전문분야', '교육대상', '평가근거', '평가기준', '평가데이터'))
 META = ('최초수집', '최근수집', '내용변경')
 
 
@@ -46,7 +48,7 @@ def public_fields(row):
 
 
 def digest(row):
-    return hashlib.sha256(json.dumps(public_fields(row), ensure_ascii=False,
+    return hashlib.sha256(json.dumps({k:v for k,v in public_fields(row).items() if k not in DERIVED}, ensure_ascii=False,
                                      sort_keys=True).encode('utf-8')).hexdigest()
 
 
@@ -68,6 +70,8 @@ def merge(source, target):
         item = public_fields(row)
         if item['단계'] != '입찰공고' or not item['ID'] or item['ID'] in data:
             raise ValueError('기존 JSON ID 누락 또는 중복')
+        # Re-score all accumulated rows on the same title-only basis; preserve notice history.
+        item.update({k:v for k,v in evaluate(item['사업명']).items() if k in DERIVED})
         data[item['ID']] = dict(item, **{key: row.get(key, '') for key in META})
     known_numbers = {r['번호'] for r in data.values()}
     for stage in STAGES:
@@ -87,7 +91,7 @@ def merge(source, target):
             row['내용변경'] = now if old is None or digest(old) != digest(row) else old['내용변경']
             data[ident] = row
             known_numbers.add(row['번호'])
-    payload = {'schema_version': 1, 'updated_at': now,
+    payload = {'schema_version': 1, 'scoring_version': SCORE_VERSION, 'updated_at': now,
                'received': sum(c['received'] for c in checks), 'data': sorted(data.values(), key=lambda r: (-int(r['점수']), r['사업명'], r['ID']))}
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_suffix(target.suffix + '.tmp')
