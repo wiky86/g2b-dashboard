@@ -39,6 +39,9 @@ def get_page(session, params):
             if attempt == 2: raise RuntimeError('API 응답 처리 실패 (3회 시도)') from None
             time.sleep(2 ** attempt)
 
+class PaginationChanged(RuntimeError):
+    """A query cannot be safely completed with its current page results."""
+
 def fetch(session, key, start, end, probe=False):
     rows = []; total = None; size = 10 if probe else 100; seen = set()
     for page in range(1, 1001):
@@ -48,17 +51,31 @@ def fetch(session, key, start, end, probe=False):
         items, count = get_page(session, params)
         if probe: return items, count
         if total is not None and total != count:
-            raise RuntimeError('페이지 조회 중 전체 건수 변경: 재실행 필요')
+            raise PaginationChanged('페이지 조회 중 전체 건수 변경: 재실행 필요')
         total = count
         for item in items:
             ident = (str(item.get('bidNtceNo') or ''), str(item.get('bidNtceOrd') or ''))
             if not ident[0] or ident in seen:
-                raise RuntimeError('공고번호 누락 또는 페이지 중복: 재실행 필요')
+                raise PaginationChanged('공고번호 누락 또는 페이지 중복: 재실행 필요')
             seen.add(ident)
         rows.extend(items)
         if len(rows) == total: return rows, total
         if len(rows) > total or not items: break
-    raise RuntimeError('페이지 수집 미완료')
+    raise PaginationChanged('페이지 수집 미완료')
+
+def fetch_stable(session, key, start, end, probe=False):
+    """Retry the entire fixed query interval, never publish partial results."""
+    for attempt in range(4):
+        try:
+            return fetch(session, key, start, end, probe)
+        except PaginationChanged as exc:
+            if probe or attempt == 3:
+                raise
+            delay = (5, 15, 30)[attempt]
+            print(f'조회 구간 {start:%Y-%m-%d %H:%M}~{end:%Y-%m-%d %H:%M}: '
+                  f'{exc} / {delay}초 후 처음부터 재시도 ({attempt+2}/4)', flush=True)
+            time.sleep(delay)
+
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--days',type=int,default=3); p.add_argument('--probe',action='store_true'); a=p.parse_args()
@@ -75,8 +92,8 @@ def main():
         with requests.Session() as session:
             cursor=start
             while cursor<=now:
-                end=min(now,cursor+timedelta(days=6)-timedelta(minutes=1))
-                rows,total=fetch(session,key,cursor,end,a.probe)
+                end=min(now,cursor+timedelta(days=1)-timedelta(minutes=1))
+                rows,total=fetch_stable(session,key,cursor,end,a.probe)
                 raw.extend(rows); checks.append(dict(stage=STAGE,start=cursor.isoformat(),end=end.isoformat(),received=len(rows),total=total))
                 print(f'{STAGE}: {len(rows)}건 수신 / {total}건 조회')
                 if a.probe: break
